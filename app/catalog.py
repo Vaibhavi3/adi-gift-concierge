@@ -59,7 +59,7 @@ def set_products(items: list[dict]) -> None:
 async def refresh(timeout: float = 60.0) -> int:
     """Fetch the whole catalog; Render's free tier can take ~50s to wake, so this runs in the background."""
     async with httpx.AsyncClient(timeout=timeout) as client:
-        r = await client.get(f"{config.STORE_API}/products", params={"limit": 1000})
+        r = await client.get(f"{config.STORE_API}/products", params={"limit": 500})
         r.raise_for_status()
         data = r.json()
     items = data if isinstance(data, list) else data.get("products") or data.get("items") or []
