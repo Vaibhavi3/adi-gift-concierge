@@ -6,6 +6,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import BackgroundTasks, FastAPI, Request
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse, JSONResponse
 from pydantic import BaseModel, Field
 
@@ -26,6 +27,8 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="Adi – gift concierge for Mahabaleshwar Hills Hub", lifespan=lifespan)
+# public read-only data + the web tester can be used from the Shelled-built dashboard
+app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["GET", "POST"], allow_headers=["Content-Type"])
 
 
 @app.api_route("/", methods=["GET", "HEAD"], response_class=HTMLResponse)
