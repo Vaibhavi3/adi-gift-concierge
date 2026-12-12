@@ -141,13 +141,20 @@ async def llm_parse(text: str) -> dict | None:
         return None
 
 
-def merge(rules: dict, model: dict | None) -> dict:
-    """Rules win on numbers they found explicitly; the model fills everything else."""
+def merge(rules: dict, model: dict | None, text: str = "") -> dict:
+    """Rules win on numbers they found explicitly; the model fills gaps, but never invents numbers."""
     out = dict(rules)
     if not model:
         return out
+    t = text.lower()
+    has_money = bool(re.search(r"\d{3,}|₹|\brs\b|rupee|budget|under|below|cheap|less than|max", t))
+    has_age = bool(re.search(r"\d|year|yr|month|baby|newborn|infant|toddler|teen", t))
     for key in ("recipient", "age_years", "budget_max"):
         v = model.get(key)
+        if key == "budget_max" and not has_money:
+            continue
+        if key == "age_years" and not has_age:
+            continue
         if out.get(key) is None and v not in (None, "null", ""):
             out[key] = v
     if out.get("recipient") not in ("baby", "kid", "adult"):
@@ -167,4 +174,4 @@ def merge(rules: dict, model: dict | None) -> dict:
 
 
 async def parse(text: str) -> dict:
-    return merge(rule_parse(text), await llm_parse(text))
+    return merge(rule_parse(text), await llm_parse(text), text)
