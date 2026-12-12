@@ -85,19 +85,22 @@ def parse_inbound(event: dict) -> dict | None:
 
 
 async def send(chat_id: str, text: str) -> bool:
+    """POST /v3/chats/{id}/messages. Linq v3 wraps parts in a "message" object; fall back to top-level parts."""
     if not config.LINQ_API_KEY:
         log.info("[dry-run] to %s: %s", chat_id, text)
         return False
+    parts = [{"type": "text", "value": text}]
+    url = f"{config.LINQ_API_BASE}/chats/{chat_id}/messages"
+    headers = {"Authorization": f"Bearer {config.LINQ_API_KEY}"}
     async with httpx.AsyncClient(timeout=8) as client:
-        r = await client.post(
-            f"{config.LINQ_API_BASE}/chats/{chat_id}/messages",
-            headers={"Authorization": f"Bearer {config.LINQ_API_KEY}"},
-            json={"parts": [{"type": "text", "value": text}]},
-        )
-    if r.status_code >= 300:
-        log.warning("linq send failed %s: %s", r.status_code, r.text[:300])
-        return False
-    return True
+        for body in ({"message": {"parts": parts}}, {"parts": parts}):
+            r = await client.post(url, headers=headers, json=body)
+            if r.status_code < 300:
+                return True
+            log.warning("linq send failed %s with %s: %s", r.status_code, list(body), r.text[:200])
+            if r.status_code != 400:
+                break
+    return False
 
 
 STATUS = {"state": "not checked"}
