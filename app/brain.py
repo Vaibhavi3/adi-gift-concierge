@@ -67,8 +67,11 @@ def _search_with_fallback(prefs: dict, exclude: list[str]) -> tuple[list[dict], 
 def _options_message(picks: list[dict], prefs: dict, note: str) -> str:
     who = _who(prefs)
     lines = [note + (f"Top picks for your {who}:" if who else "Top picks for you:")]
+    wanted = prefs.get("colors") or []
     for i, d in enumerate(picks, 1):
         colors = catalog.colors_of(d)
+        if wanted:
+            colors = [c for c in colors if catalog.color_matches(c, wanted)] or colors
         col = f" · {', '.join(colors[:3])}" if colors else ""
         lines.append(f"{i}) {d['name']} – {_price_line(d)}{col}")
     nums = ", ".join(str(i) for i in range(1, len(picks) + 1))
@@ -89,8 +92,12 @@ def _chosen_message(d: dict, v: dict) -> str:
 
 def _match_color(text: str, d: dict) -> str | None:
     t = text.strip().lower()
-    for c in catalog.colors_of(d):
-        if c.lower() == t or c.lower() in t.split():
+    cols = catalog.colors_of(d)
+    for c in cols:
+        if c.lower() == t:
+            return c
+    for c in cols:
+        if catalog.color_matches(c, [t]):
             return c
     return None
 

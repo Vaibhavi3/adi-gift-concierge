@@ -15,7 +15,8 @@ from .catalog import KNOWN_THEMES, THEME_SYNONYMS
 LAST_CALL = {"model": config.NEBIUS_MODEL, "latency_ms": None, "tok_s": None, "ok": None, "at": None}
 
 COLORS = ["red", "blue", "pink", "white", "black", "grey", "gray", "green", "yellow", "purple",
-          "brown", "beige", "cream", "orange", "maroon", "navy", "peach", "multicolor", "multi"]
+          "brown", "beige", "cream", "orange", "maroon", "navy", "peach", "gold", "golden", "wine",
+          "lavender", "violet", "mint", "teal", "multicolor", "multi"]
 ADULT_WORDS = ["mom", "mum", "mother", "dad", "father", "wife", "husband", "friend", "sister", "brother",
                "grandma", "grandmother", "grandpa", "nani", "dadi", "aunt", "uncle", "boss", "colleague",
                "girlfriend", "boyfriend", "myself", "me", "partner", "teacher", "her", "him", "adult", "women", "men"]

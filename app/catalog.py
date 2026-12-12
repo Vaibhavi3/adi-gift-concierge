@@ -41,6 +41,39 @@ KNOWN_THEMES = [
 ]
 
 
+COLOR_FAMILIES = {
+    "red": ["red", "maroon", "wine", "cherry", "crimson", "ruby", "scarlet", "burgundy", "rust", "brick"],
+    "pink": ["pink", "rose", "blush", "flamingo", "peach", "coral", "salmon", "magenta", "fuchsia"],
+    "blue": ["blue", "navy", "sky", "teal", "aqua", "turquoise", "denim", "indigo", "cobalt", "ice"],
+    "green": ["green", "olive", "mint", "sage", "emerald", "lime", "forest", "bottle"],
+    "yellow": ["yellow", "mustard", "lemon", "gold", "golden", "honey"],
+    "orange": ["orange", "tangerine", "amber", "rust"],
+    "purple": ["purple", "lavender", "violet", "lilac", "plum", "mauve"],
+    "brown": ["brown", "bear", "coffee", "chocolate", "chestnut", "tan", "camel", "caramel", "mocha", "khaki"],
+    "beige": ["beige", "cream", "ivory", "champagne", "nude", "sand", "oat"],
+    "white": ["white", "ivory", "snow", "pearl", "milk"],
+    "black": ["black", "ebony", "jet", "charcoal", "onyx"],
+    "grey": ["grey", "gray", "cloud", "ash", "silver", "slate", "smoke"],
+}
+COLOR_FAMILIES["gray"] = COLOR_FAMILIES["grey"]
+COLOR_FAMILIES["maroon"] = COLOR_FAMILIES["red"]
+
+
+def color_matches(variant_color: str, wanted: list[str]) -> bool:
+    """'Cherry Maroon' matches 'red'; 'Bear Brown' matches 'brown'; exact names still match."""
+    c = (variant_color or "").lower()
+    words = re.findall(r"[a-z]+", c)
+    for w in wanted:
+        w = w.lower().strip()
+        if not w:
+            continue
+        if w == c or w in words:
+            return True
+        if any(shade in words for shade in COLOR_FAMILIES.get(w, [])):
+            return True
+    return False
+
+
 def products() -> list[dict]:
     return _products
 
@@ -148,8 +181,12 @@ def search(prefs: dict, exclude_parents: list[str] | None = None, k: int = 3) ->
     colors = [c.lower() for c in prefs.get("colors") or []]
     exclude = set(exclude_parents or [])
     groups: dict[str, list[dict]] = {}
+    color_filter = bool(colors) and any(
+        color_matches(p.get("color"), colors) and _variant_fits(p, prefs) for p in _products)
     for p in _products:
         if not _variant_fits(p, prefs):
+            continue
+        if color_filter and not color_matches(p.get("color"), colors):
             continue
         key = str(p.get("parent_sku") or p["id"])
         if key in exclude:
@@ -167,7 +204,7 @@ def search(prefs: dict, exclude_parents: list[str] | None = None, k: int = 3) ->
                 score += 4
             elif t in text:
                 score += 1
-        if colors and any((v.get("color") or "").lower() in colors for v in vs):
+        if colors and any(color_matches(v.get("color"), colors) for v in vs):
             score += 2
         mrp, price = head.get("mrp") or 0, head.get("price") or 0
         if mrp > price:
@@ -202,7 +239,7 @@ def best_variant(design: dict, prefs: dict, color: str | None = None) -> dict:
         if match:
             vs = match
     wanted = [c.lower() for c in prefs.get("colors") or []]
-    pref = [v for v in vs if (v.get("color") or "").lower() in wanted]
+    pref = [v for v in vs if color_matches(v.get("color"), wanted)] if wanted else []
     return (pref or vs)[0]
 
 
