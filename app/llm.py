@@ -77,33 +77,66 @@ SYSTEM = (
 )
 
 
+_model = {"id": config.NEBIUS_MODEL, "checked": False}
+# fast, small instruct models first; the first one your account lists wins
+PREFERRED = ["Llama-3.1-8B-Instruct-fast", "Llama-3.1-8B-Instruct", "Llama-3.2-3B-Instruct", "Qwen3-4B",
+             "Qwen2.5-7B-Instruct", "gemma-2-9b-it", "Mistral-Nemo-Instruct", "Llama-3.3-70B-Instruct"]
+
+
+async def _pick_model(client: httpx.AsyncClient) -> None:
+    """If the configured model isn't on this account, switch to the best one it does list."""
+    _model["checked"] = True
+    try:
+        r = await client.get(f"{config.NEBIUS_BASE_URL.rstrip('/')}/models",
+                             headers={"Authorization": f"Bearer {config.NEBIUS_API_KEY}"})
+        ids = [m.get("id", "") for m in r.json().get("data", [])]
+    except Exception:
+        return
+    if _model["id"] in ids or not ids:
+        return
+    for want in PREFERRED:
+        hit = next((i for i in ids if want.lower() in i.lower()), None)
+        if hit:
+            _model["id"] = hit
+            return
+    instruct = [i for i in ids if "instruct" in i.lower()]
+    _model["id"] = (instruct or ids)[0]
+
+
 async def llm_parse(text: str) -> dict | None:
     if not config.NEBIUS_API_KEY:
         return None
     t0 = time.perf_counter()
     try:
         async with httpx.AsyncClient(timeout=config.LLM_TIMEOUT_S) as client:
+            if not _model["checked"]:
+                await _pick_model(client)
             r = await client.post(
                 f"{config.NEBIUS_BASE_URL.rstrip('/')}/chat/completions",
                 headers={"Authorization": f"Bearer {config.NEBIUS_API_KEY}"},
                 json={
-                    "model": config.NEBIUS_MODEL,
+                    "model": _model["id"],
                     "messages": [{"role": "system", "content": SYSTEM}, {"role": "user", "content": text[:500]}],
                     "temperature": 0,
                     "max_tokens": 120,
                 },
             )
-            r.raise_for_status()
+            if r.status_code >= 400:
+                LAST_CALL.update(model=_model["id"], ok=False, at=time.time(),
+                                 latency_ms=int((time.perf_counter() - t0) * 1000),
+                                 error=f"HTTP {r.status_code}: {r.text[:160]}")
+                return None
             data = r.json()
         dt = time.perf_counter() - t0
         content = data["choices"][0]["message"]["content"]
         out_tokens = (data.get("usage") or {}).get("completion_tokens") or 0
-        LAST_CALL.update(model=data.get("model", config.NEBIUS_MODEL), latency_ms=int(dt * 1000),
-                         tok_s=round(out_tokens / dt, 1) if dt > 0 else None, ok=True, at=time.time())
+        LAST_CALL.update(model=data.get("model", _model["id"]), latency_ms=int(dt * 1000),
+                         tok_s=round(out_tokens / dt, 1) if dt > 0 else None, ok=True, at=time.time(), error=None)
         m = re.search(r"\{.*\}", content, re.S)
         return json.loads(m.group(0)) if m else None
-    except Exception:
-        LAST_CALL.update(latency_ms=int((time.perf_counter() - t0) * 1000), ok=False, at=time.time())
+    except Exception as e:
+        LAST_CALL.update(model=_model["id"], latency_ms=int((time.perf_counter() - t0) * 1000), ok=False,
+                         at=time.time(), error=type(e).__name__)
         return None
 
 
