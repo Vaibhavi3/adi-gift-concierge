@@ -27,7 +27,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(title="Adi – gift concierge for Mahabaleshwar Hills Hub", lifespan=lifespan)
 
 
-@app.get("/", response_class=HTMLResponse)
+@app.api_route("/", methods=["GET", "HEAD"], response_class=HTMLResponse)
 async def home():
     html = (STATIC / "index.html").read_text(encoding="utf-8")
     number = config.LINQ_NUMBER
@@ -39,7 +39,7 @@ async def home():
                 .replace("{{UJS}}", ujs).replace("{{STORE_WEB}}", config.STORE_WEB))
 
 
-@app.get("/api/health")
+@app.api_route("/api/health", methods=["GET", "HEAD"])
 async def health():
     return {"ok": True, "catalog_variants": len(catalog.products())}
 
