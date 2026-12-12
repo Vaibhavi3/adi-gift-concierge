@@ -14,40 +14,55 @@ REPLAY_WINDOW_S = 300
 
 
 def verify(headers: dict, body: bytes, secret: str | None = None) -> bool:
-    """Accept a signature from the env secret or the one Adi stored when it created its own subscription."""
+    """Accept a signature made with the env secret or with the secret Adi stored for its own subscription."""
     if secret is not None:
         return _verify_one(headers, body, secret)
-    secrets_ = [s for s in (config.LINQ_WEBHOOK_SECRET, store.kv_get("linq_whsec")) if s]
+    secrets_ = [s for s in (store.kv_get("linq_whsec"), config.LINQ_WEBHOOK_SECRET) if s]
     if not secrets_:
         return True  # local development only
-    return any(_verify_one(headers, body, s) for s in secrets_)
+    ok = any(_verify_one(headers, body, s) for s in secrets_)
+    if not ok:
+        names = sorted(k.lower() for k in headers if "webhook" in k.lower() or "signature" in k.lower())
+        log.warning("webhook signature mismatch; signature headers present: %s", names)
+    return ok
+
+
+def _fresh(ts: str | None) -> bool:
+    try:
+        return abs(time.time() - int(ts)) <= REPLAY_WINDOW_S
+    except (TypeError, ValueError):
+        return False
 
 
 def _verify_one(headers: dict, body: bytes, secret: str) -> bool:
-    """Standard Webhooks: base64(HMAC-SHA256(key, f'{id}.{ts}.{body}')) vs 'v1,<sig>' entries."""
     if not secret:
         return False
     h = {k.lower(): v for k, v in headers.items()}
-    msg_id, ts, sig_header = h.get("webhook-id"), h.get("webhook-timestamp"), h.get("webhook-signature")
-    if not (msg_id and ts and sig_header):
-        return False
+    keys = []
+    raw = secret[len("whsec_"):] if secret.startswith("whsec_") else secret
     try:
-        if abs(time.time() - int(ts)) > REPLAY_WINDOW_S:
-            return False
-    except ValueError:
-        return False
-    key_b64 = secret[len("whsec_"):] if secret.startswith("whsec_") else secret
-    try:
-        key = base64.b64decode(key_b64)
+        keys.append(base64.b64decode(raw))
     except Exception:
-        key = secret.encode()
-    expected = base64.b64encode(
-        hmac.new(key, f"{msg_id}.{ts}.".encode() + body, hashlib.sha256).digest()
-    ).decode()
-    for part in sig_header.split():
-        version, _, sig = part.partition(",")
-        if version == "v1" and hmac.compare_digest(sig, expected):
-            return True
+        pass
+    keys += [raw.encode(), secret.encode()]
+
+    # Standard Webhooks: base64(HMAC(key, "{id}.{ts}.{body}")) in "v1,<sig>" entries
+    msg_id, ts, sig_header = h.get("webhook-id"), h.get("webhook-timestamp"), h.get("webhook-signature")
+    if msg_id and ts and sig_header and _fresh(ts):
+        sigs = [p.partition(",")[2] for p in sig_header.split() if p.startswith("v1,")]
+        for key in keys:
+            expected = base64.b64encode(hmac.new(key, f"{msg_id}.{ts}.".encode() + body, hashlib.sha256).digest()).decode()
+            if any(hmac.compare_digest(sg, expected) for sg in sigs):
+                return True
+
+    # Legacy Linq headers: hex(HMAC(secret, "{ts}.{body}")), optionally prefixed "sha256="
+    lts, lsig = h.get("x-webhook-timestamp"), h.get("x-webhook-signature")
+    if lts and lsig and _fresh(lts):
+        lsig = lsig.split("=", 1)[1] if lsig.startswith("sha256=") else lsig
+        for key in keys:
+            for msg in (f"{lts}.".encode() + body, body):
+                if hmac.compare_digest(lsig, hmac.new(key, msg, hashlib.sha256).hexdigest()):
+                    return True
     return False
 
 
@@ -122,17 +137,25 @@ async def ensure_webhook(public_url: str) -> None:
             r = await client.get(f"{config.LINQ_API_BASE}/webhook-subscriptions", headers=headers)
             existing = _subs(r.json()) if r.status_code < 300 else []
             mine = [s for s in existing if str(s.get("target_url", "")).startswith(target.split("?")[0])]
-            if mine:
-                STATUS.update(state="ok (already subscribed)", target=target, total=len(existing))
+            if mine and store.kv_get("linq_whsec"):
+                STATUS.update(state="ok (own subscription, secret held)", target=target, total=len(existing))
                 return
+            removed = 0
+            for sub in mine:  # stale subscriptions to this same URL whose secret we don't hold
+                if sub.get("id"):
+                    d = await client.delete(f"{config.LINQ_API_BASE}/webhook-subscriptions/{sub['id']}", headers=headers)
+                    removed += d.status_code < 300
             r = await client.post(f"{config.LINQ_API_BASE}/webhook-subscriptions", headers=headers,
                                   json={"target_url": target, "subscribed_events": ["message.received"]})
             if r.status_code >= 300:
                 STATUS.update(state=f"create failed HTTP {r.status_code}", detail=r.text[:200])
                 return
-            secret = _find_secret(r.json())
+            body = r.json()
+            secret = _find_secret(body)
             if secret:
                 store.kv_set("linq_whsec", secret)
-            STATUS.update(state="ok (created)", target=target, secret_stored=bool(secret))
+            sub_id = body.get("id") if isinstance(body, dict) else None
+            STATUS.update(state="ok (created own subscription)", target=target, secret_stored=bool(secret),
+                          subscription_id=sub_id, replaced=removed)
     except Exception as e:
         STATUS.update(state=f"error {type(e).__name__}")
