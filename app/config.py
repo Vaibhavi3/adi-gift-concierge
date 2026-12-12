@@ -20,7 +20,7 @@ PUBLIC_URL = _env("PUBLIC_URL") or _env("RENDER_EXTERNAL_URL")
 # Nebius Token Factory (open models, OpenAI-compatible)
 NEBIUS_API_KEY = _env("NEBIUS_API_KEY")
 NEBIUS_BASE_URL = _env("NEBIUS_BASE_URL", "https://api.tokenfactory.nebius.com/v1")
-NEBIUS_MODEL = _env("NEBIUS_MODEL", "meta-llama/Meta-Llama-3.1-8B-Instruct-fast")
+NEBIUS_MODEL = _env("NEBIUS_MODEL", "Qwen/Qwen3-30B-A3B-Instruct-2507")
 LLM_TIMEOUT_S = float(_env("LLM_TIMEOUT_S", "6"))
 
 # Merry Shipmas telemetry (My Project -> Connect your app -> Get a key)
