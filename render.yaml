@@ -1,0 +1,27 @@
+services:
+  - type: web
+    name: adi-gift-concierge
+    runtime: python
+    plan: starter            # always-on; the free plan sleeps and would miss Linq's 15s reply rule
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /api/health
+    envVars:
+      - key: LINQ_API_KEY
+        sync: false
+      - key: LINQ_WEBHOOK_SECRET
+        sync: false
+      - key: LINQ_NUMBER
+        sync: false
+      - key: NEBIUS_API_KEY
+        sync: false
+      - key: NEBIUS_MODEL
+        value: meta-llama/Meta-Llama-3.1-8B-Instruct-fast
+      - key: HASH_SECRET
+        generateValue: true
+      - key: MS_INGEST_KEY
+        sync: false
+      - key: MS_PROJECT_ID
+        value: adi-text-a-gift-concierge-36b367
+      - key: MS_UJS_URL
+        sync: false
