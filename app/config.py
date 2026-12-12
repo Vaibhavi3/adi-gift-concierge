@@ -14,6 +14,8 @@ LINQ_API_BASE = _env("LINQ_API_BASE", "https://api.linqapp.com/api/partner/v3")
 LINQ_API_KEY = _env("LINQ_API_KEY")
 LINQ_WEBHOOK_SECRET = _env("LINQ_WEBHOOK_SECRET")  # whsec_...
 LINQ_NUMBER = _env("LINQ_NUMBER", "+15550101234")  # your Linq line, E.164
+# Render sets RENDER_EXTERNAL_URL automatically; Adi uses it to subscribe its own webhook
+PUBLIC_URL = _env("PUBLIC_URL") or _env("RENDER_EXTERNAL_URL")
 
 # Nebius Token Factory (open models, OpenAI-compatible)
 NEBIUS_API_KEY = _env("NEBIUS_API_KEY")

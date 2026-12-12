@@ -20,6 +20,7 @@ STATIC = Path(__file__).resolve().parent.parent / "static"
 async def lifespan(app: FastAPI):
     store.db()
     task = asyncio.create_task(catalog.refresher_loop())
+    asyncio.create_task(linq.ensure_webhook(config.PUBLIC_URL))
     yield
     task.cancel()
 
@@ -47,7 +48,7 @@ async def health():
 @app.get("/api/stats")
 async def stats():
     return {"nebius": llm.LAST_CALL, "median_reply_latency_ms": store.median_latency_ms(),
-            "catalog_variants": len(catalog.products())}
+            "catalog_variants": len(catalog.products()), "linq_webhook": linq.STATUS}
 
 
 @app.get("/api/turns")
